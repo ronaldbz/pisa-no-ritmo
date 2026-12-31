@@ -1,0 +1,30 @@
+name: Android APK
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          SDK="$ANDROID_HOME"
+          [ -d "$SDK/build-tools/35.0.0" ] && [ -d "$SDK/platforms/android-35" ] || yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0" "platforms;android-35" > /dev/null
+          export BT="$SDK/build-tools/35.0.0" PLATFORM="$SDK/platforms/android-35/android.jar"
+          export JAVA_HOME="$JAVA_HOME_17_X64" PATH="$JAVA_HOME_17_X64/bin:$PATH"
+          V="${GITHUB_REF_NAME#v}"; case "$V" in [0-9]*) ;; *) V=dev ;; esac
+          bash android/build.sh "$V" "$GITHUB_RUN_NUMBER"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PisaNoRitmo
+          path: android/build/PisaNoRitmo.apk
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" android/build/PisaNoRitmo.apk "Pisa no Ritmo.html" --title "Pisa no Ritmo ${GITHUB_REF_NAME#v}" --notes "Android app and browser version. Open the APK on the phone to install it."
