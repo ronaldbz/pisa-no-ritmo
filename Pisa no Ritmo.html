@@ -275,18 +275,19 @@ async function comecar(auto){if(pedindo)return;pedindo=true;demo=auto;paraSom();
   if(!pronta())est='carregando';
   try{await prepara()}catch(e){pedindo=false;est='musicas';sel=0;recado='NÃO CONSEGUI ABRIR';return}
   await Promise.race([ac.resume().catch(()=>{}),new Promise(r=>setTimeout(r,1500))]);pedindo=false;
-  notas=mapa(nivel);pontos=combo=maior=passos=prox=0;cont=[0,0,0,0];fx=[null,null];aviso=[null,null];cara=[null,null];toque=[-9,-9];recorde=false;pausado=false;sel=0;est='jogo';t=-ENTRADA*B;tocaDe(t);acorda()}
+  erros=[];notas=mapa(nivel);pontos=combo=maior=passos=prox=0;cont=[0,0,0,0];fx=[null,null];aviso=[null,null];cara=[null,null];toque=[-9,-9];recorde=false;pausado=false;sel=0;est='jogo';t=-ENTRADA*B;tocaDe(t);acorda()}
 function acorda(){try{navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{})}catch(e){}}
 function pausar(){if(est!=='jogo'||pausado)return;pausado=true;sel=0;paraSom()}
 function voltar(){if(!pausado)return;audio();ac.resume().then(()=>{if(!pausado)return;pausado=false;t=Math.max(-ENTRADA*B,t-1.2);tocaDe(t)})}
-function menu(){paraCal();paraSom();est='menu';pausado=false;sel=0}
+function menu(){paraSom();est='menu';pausado=false;sel=0}
 function mudar(){mudo=!mudo;guarda.por('mudo',mudo);if(saida)saida.gain.value=mudo?0:1}
 
-const JAN=[.055,.105,.16];
+let erros=[];const JAN=[.055,.105,.16];
 function pisa(l,ms){ // l: 0 esquerdo, 1 direito
   if(est!=='jogo'||pausado)return;const tt=ms===undefined?t:agora(ms);
   toque[l]=t;let n=null;for(let i=prox;i<notas.length;i++){const q=notas[i];if(q.t>tt+JAN[2])break;if(q.pes.includes(l)&&q.r[l]===null&&Math.abs(q.t-tt)<=JAN[2]){n=q;break}}
   if(!n){som('vazio');if(!demo&&t>0)combo=0;return}
+  if(!demo&&ms!==undefined){erros.push(tt-n.t);if(erros.length>=12){const m=[...erros].sort((a,b)=>a-b)[6];erros=[];if(Math.abs(m)>.025){atraso=lim(Math.round(atraso+m*600),-100,400);guarda.por('atraso',atraso)}}}
   const d=Math.abs(n.t-tt),j=d<=JAN[0]?0:d<=JAN[1]?1:2;n.r[l]=j;cont[j]++;
   pontos+=[100,70,40][j]*Math.min(4,1+(combo/10|0));fx[l]={t,j};cara[l]={t,c:'bate'};aviso[l]={t,s:['PERFEITO','BOM',n.t>tt?'CEDO':'TARDE'][j],c:[OURO,'#8df08a','#ffb84a'][j]};som(j?'passo':'perfeito');
   if(n.pes.every(p=>n.r[p]!==null&&n.r[p]!==3)){n.ok=true;passos++;combo++;maior=Math.max(maior,combo)}}
@@ -379,12 +380,13 @@ async function prepara(){const id=escolhida;if(id==='virada'){await fazVirada;fa
   const f=recorta(id,m.an,buf);
   faixaAt=f;musica=buf;ondas=f.ondas;B=f.per;CD=f.cd;FIM=CD*7;MEIANOITE=CD*5;carregada=id+inteira}
 const entrada=document.createElement('input');entrada.type='file';entrada.accept='audio/*,.mp3,.m4a,.ogg,.opus,.wav,.flac,.aac';entrada.multiple=true;entrada.style.display='none';document.body.append(entrada);
+function abreArquivo(){if(pedindo||analisando)return;audio();ac.resume().catch(()=>{});entrada.click()} // o som ja fica liberado para comecar sozinho
 entrada.onchange=()=>{const a=[...entrada.files];entrada.value='';adiciona(a)};
-async function adiciona(arqs){if(analisando||est==='jogo'||!arqs.length)return;est='musicas';let falha='';
+async function adiciona(arqs){if(analisando||est==='jogo'||!arqs.length)return;est='musicas';let falha='',novas=0;
   for(const a of arqs){analisando=.01;recado=limpa(a.name).slice(0,26);try{const ab=await a.arrayBuffer(),buf=await decodifica(ab.slice(0));if(buf.duration<25){falha='MÚSICA CURTA DEMAIS';continue}if(buf.duration>720){falha='MÁXIMO DE 12 MINUTOS';continue}
-      const an=await analisa(buf,v=>analisando=Math.max(.01,v)),id='m'+Date.now().toString(36),ok=await banco.poe({id,arq:ab,an});lista.push({id,nome:limpa(a.name),bpm:Math.round(an.bpm)});if(ok)guarda.por('lista',lista);else falha='SÓ VALE ATÉ FECHAR O JOGO';
+      const an=await analisa(buf,v=>analisando=Math.max(.01,v)),id='m'+Date.now().toString(36),ok=await banco.poe({id,arq:ab,an});novas++;lista.push({id,nome:limpa(a.name),bpm:Math.round(an.bpm)});if(ok)guarda.por('lista',lista);else falha='SÓ VALE ATÉ FECHAR O JOGO';
       escolhe(id);pag=Math.floor((lista.length)/5)}catch(e){falha='NÃO CONSEGUI ABRIR ESSE ARQUIVO'}}
-  analisando=0;recado=falha||'PRONTO! É SÓ JOGAR';sel=0}
+  analisando=0;recado=falha||'PRONTO! É SÓ JOGAR';sel=0;if(novas===1&&arqs.length===1&&ac&&ac.state==='running'&&!document.hidden)comecar(false)}
 function escolhe(id){if(pedindo)return;escolhida=id;guarda.por('musica',id)}
 let pag=0,apagando=false;
 function telaMusicas(c,tm){cenario(c,3,tm);c.fillStyle='rgba(12,6,28,.55)';c.fillRect(0,0,W,H);texto(c,'MÚSICAS',135,30,'#fffbe0',3);
@@ -393,31 +395,12 @@ function telaMusicas(c,tm){cenario(c,3,tm);c.fillStyle='rgba(12,6,28,.55)';c.fil
   botao(c,'JOGAR',45,66,180,22,()=>comecar(false),i++);
   tds.slice(pag*5,pag*5+5).forEach((m,k)=>{const y=106+k*24,a=m.id===escolhida;botao(c,'',25,y,220,20,()=>{escolhe(m.id);apagando=false;recado=''},i++,'#8fe0ff');const at=sel===i-1;texto(c,(a?'> ':'  ')+m.nome.slice(0,24),32,y+6,at?'#241238':a?OURO:'#efe6ff',1,'e',at?null:'#140a22');texto(c,m.bpm,238,y+6,at?'#241238':'#c9baf0',1,'d',at?null:'#140a22')});
   if(np>1)botao(c,`<  PÁGINA ${pag+1} DE ${np}  >`,65,230,140,18,x=>{pag=(pag+(x===undefined||x>=135?1:-1)+np)%np},i++);
-  botao(c,'+ COLOCAR MÚSICA',45,262,180,22,()=>entrada.click(),i++,'#8df08a');
+  botao(c,'+ COLOCAR MÚSICA',45,262,180,22,abreArquivo,i++,'#8df08a');
   botao(c,`<  ${inteira?'MÚSICA INTEIRA':'MELHOR 1 MINUTO'}  >`,45,292,180,20,()=>{inteira=!inteira;guarda.por('inteira',inteira)},i++,'#d0b0ff');
   if(escolhida!=='virada')botao(c,apagando?'TOQUE DE NOVO PARA APAGAR':'APAGAR ESTA MÚSICA',45,320,180,20,()=>{if(!apagando){apagando=true;return}apagando=false;const id=escolhida;lista=lista.filter(m=>m.id!==id);guarda.por('lista',lista);escolhe('virada');banco.tira(id);sel=0;recado='APAGADA'},i++,'#ff8a9a');
   botao(c,'VOLTAR',45,348,180,20,()=>{menu()},i++);
   if(recado)texto(c,recado,135,382,'#8df08a');
   texto(c,'O JOGO OUVE A MÚSICA E PÕE',135,408,'#fff');texto(c,'OS PASSOS EM CIMA DA BATIDA',135,421,'#fff');texto(c,'A MÚSICA NÃO SAI DO APARELHO',135,438,'#c9baf0')}
-
-/* ============ ACERTAR O TEMPO ============ */
-// toca um tique; a pessoa pisa junto; o atraso e a diferenca do meio (mediana)
-let cal=null;const TIQ=.6,NT=16;
-async function calibra(){audio();ac.resume().catch(()=>{});await Promise.race([ac.resume().catch(()=>{}),new Promise(r=>setTimeout(r,1500))]);const n=ac.currentTime+.5;inicio=n;dif=null;const ex=[];
-  for(let i=0;i<NT;i++){const o=ac.createOscillator(),a=ac.createGain(),q=n+i*TIQ;o.type='square';o.frequency.value=i%4?660:990;a.gain.setValueAtTime(.25,q);a.gain.exponentialRampToValueAtTime(.001,q+.09);o.connect(a);a.connect(saida);o.start(q);o.stop(q+.1);ex.push(o)}
-  cal={ex,d:[],velho:atraso,fim:false};recado=''}
-function paraCal(){if(cal&&!cal.fim)for(const o of cal.ex){try{o.stop()}catch(e){}}cal=null}
-function toqueCal(ms){if(!cal||cal.fim)return;const x=agora(ms)+atraso/1000,k=Math.round((x-.1)/TIQ);if(k<2||k>=NT)return;cal.d.push(x-k*TIQ);cal.pulo=performance.now();cal.pe=1-(cal.pe||0)}
-function fechaCal(){cal.fim=true;const v=[...cal.d].sort((a,b)=>a-b);if(v.length<6){recado='POUCOS TOQUES, TENTE DE NOVO';return}const m=v[v.length>>1],es=v.map(q=>Math.abs(q-m)).sort((a,b)=>a-b)[v.length>>1];if(es>.07){recado='TOQUES IRREGULARES, TENTE DE NOVO';return}
-  atraso=lim(Math.round(m*200)*5,-100,400);guarda.por('atraso',atraso);recado='PRONTO! TEMPO ACERTADO'}
-function telaCal(c,tm){cenario(c,2,tm);c.fillStyle='rgba(12,6,28,.5)';c.fillRect(0,0,W,H);texto(c,'ACERTAR',135,28,'#fffbe0',3);texto(c,'O TEMPO DO SOM',135,58,'#fffbe0',1);
-  const vai=cal&&!cal.fim;if(vai&&agora()+atraso/1000>NT*TIQ+.4)fechaCal();
-  const q=vai?performance.now()-(cal.pulo||0):999;for(let l=0;l<2;l++){const b=q<130&&cal.pe===l;c.drawImage(PE[b?'bate':'normal'][l],l?148:58,(b?96:102))}
-  if(cal&&!cal.fim){texto(c,'PISE JUNTO COM O TIQUE',135,212,OURO);texto(c,'FECHE OS OLHOS E SIGA O SOM',135,228,'#fff');for(let i=0;i<12;i++){c.fillStyle=i<cal.d.length?'#ff5fa8':'#4a3a68';c.fillRect(57+i*13,250,10,10)}botao(c,'PARAR',45,300,180,20,()=>{paraCal();sel=0},0);return}
-  texto(c,'SE O SOM PARECE ATRASADO,',135,206,'#fff');texto(c,'PRINCIPALMENTE EM FONE BLUETOOTH,',135,219,'#fff');texto(c,'FAÇA O TESTE COM O FONE LIGADO',135,232,'#fff');
-  botao(c,cal?'TESTAR DE NOVO':'COMEÇAR O TESTE',45,256,180,22,calibra,0);
-  botao(c,`<  AJUSTE ${atraso>0?'+':''}${atraso} MS  >`,45,286,180,20,x=>troca(4,x===undefined?1:x<135?-1:1),1,'#d0b0ff');botao(c,'VOLTAR',45,314,180,20,()=>{paraCal();menu()},2);
-  if(recado)texto(c,recado,135,350,/PRONTO/.test(recado)?'#8df08a':'#ffb84a')}
 
 /* ============ DESENHO DO JOGO ============ */
 function trap(c,x1,x2,y1,x3,x4,y2,cor){c.fillStyle=cor;y1=Math.round(y1);y2=Math.round(y2);const n=Math.max(1,y2-y1);for(let j=0;j<n;j++){const u=n>1?j/(n-1):0,a=Math.round(x1+(x3-x1)*u),b=Math.round(x2+(x4-x2)*u);c.fillRect(a,y1+j,Math.max(1,b-a),1)}}
@@ -509,26 +492,25 @@ function telaMenu(c,tm){const k=Math.floor(tm/6)%7;cenario(c,k,tm);c.fillStyle='
   botao(c,`<  ${NIVEIS[nivel]}  >`,45,300,180,19,x=>troca(1,x===undefined?1:x<135?-1:1),1,CORN[nivel]);
   botao(c,`MÚSICA: ${nomeAt().slice(0,18)}`,45,323,180,19,()=>{if(!pedindo){est='musicas';sel=0;recado=''}},2,'#8df08a');
   botao(c,'SÓ ASSISTIR E BATER O PÉ',45,346,180,19,()=>comecar(true),3,'#8fe0ff');
-  botao(c,'ACERTAR O TEMPO DO SOM',45,369,180,19,()=>{if(!pedindo){est='calibra';sel=0;cal=null;recado=''}},4,'#d0b0ff');
+  botao(c,'+ COLOCAR MÚSICA NOVA',45,369,180,19,abreArquivo,4,'#d0b0ff');
   botao(c,`SOM ${mudo?'DESLIGADO':'LIGADO'}`,45,392,180,19,mudar,5,'#ffb0d8');
   if(r)texto(c,`RECORDE ${r.pontos}  (${r.passos}/${r.total})`,135,419,'#8df08a');
   if(matchMedia('(pointer:coarse)').matches)texto(c,'TOQUE NOS LADOS DA TELA',135,436,'#fff');else{texto(c,'A OU SETA = ESQUERDO',135,432,ROSA);texto(c,'D OU SETA = DIREITO',135,444,AZUL)}
   texto(c,'ESC PAUSA    M SOM',135,460,'#c9baf0')}
-function troca(i,d){if(i===1){nivel=(nivel+d+4)%4;guarda.por('nivel',nivel)}if(i===4){atraso=lim(atraso+d*10,-100,400);guarda.por('atraso',atraso)}}
+function troca(i,d){if(i===1){nivel=(nivel+d+4)%4;guarda.por('nivel',nivel)}}
 function telaPausa(c){c.fillStyle='rgba(8,4,20,.62)';c.fillRect(0,0,W,H);caixa(c,40,170,190,136);texto(c,'PAUSADO',135,186,'#fffbe0',2);botao(c,'CONTINUAR',60,212,150,20,voltar,0);botao(c,'RECOMEÇAR',60,238,150,20,()=>comecar(demo),1);botao(c,'MENU',60,264,150,20,menu,2)}
 
 /* ============ LACO E CONTROLES ============ */
-function desenha(){botoes=[];if(est==='menu'||est==='carregando')telaMenu(g,performance.now()/1000);else if(est==='musicas')telaMusicas(g,performance.now()/1000);else if(est==='calibra')telaCal(g,performance.now()/1000);else{partida(g);if(est==='fim')telaFim(g);if(pausado){botoes=[];telaPausa(g)}}
+function desenha(){botoes=[];if(est==='menu'||est==='carregando')telaMenu(g,performance.now()/1000);else if(est==='musicas')telaMusicas(g,performance.now()/1000);else{partida(g);if(est==='fim')telaFim(g);if(pausado){botoes=[];telaPausa(g)}}
   tx.imageSmoothingEnabled=false;tx.drawImage(base,0,0,tela.width,tela.height)}
 function tamanho(){const e=Math.min(innerWidth/W,innerHeight/H),n=lim(Math.ceil(e*(devicePixelRatio||1)),1,5);tela.width=W*n;tela.height=H*n;tela.style.width=W*e+'px';tela.style.height=H*e+'px';desenha()}
 function quadro(){requestAnimationFrame(quadro);if(est==='jogo'&&!pausado&&fonte){const n=agora();t=n>t||t-n>.1?n:t;logica()}else if(est==='fim')t=fonte?Math.max(t,agora()):t;controle();desenha()}
 function aperta(i,x){const b=botoes.find(q=>q.i===i);if(b){som('menu');b.f(x)}}
 const ESQ=['KeyA','ArrowLeft','KeyF'],DIR=['KeyD','ArrowRight','KeyJ'];
-addEventListener('keydown',e=>{if(e.repeat&&est==='jogo')return;const k=e.code;if(est==='calibra'&&cal&&!cal.fim&&k!=='Escape'){e.preventDefault();if(!e.repeat)toqueCal(e.timeStamp);return}
-  if(est==='calibra'&&(ESQ.includes(k)||DIR.includes(k))){e.preventDefault();troca(4,ESQ.includes(k)?-1:1);return}if(k==='KeyM'&&!e.repeat){mudar();return}
+addEventListener('keydown',e=>{if(e.repeat&&est==='jogo')return;const k=e.code;if(k==='KeyM'&&!e.repeat){mudar();return}
   if(est==='jogo'&&!pausado){if(ESQ.includes(k)||DIR.includes(k)){e.preventDefault();if(!demo)pisa(ESQ.includes(k)?0:1,e.timeStamp)}else if(k==='Escape'||k==='KeyP'){e.preventDefault();pausar()}return}
   if(pausado&&(k==='Escape'||k==='KeyP')){voltar();return}
-  if((est==='fim'||est==='calibra'||est==='musicas'&&!analisando)&&k==='Escape'){menu();return}
+  if((est==='fim'||est==='musicas'&&!analisando)&&k==='Escape'){menu();return}
   const n=botoes.filter(b=>b.i>=0).length;if(!n)return;
   if(k==='ArrowUp'||k==='KeyW'){e.preventDefault();sel=(sel+n-1)%n}else if(k==='ArrowDown'||k==='KeyS'){e.preventDefault();sel=(sel+1)%n}
   else if(est==='menu'&&(ESQ.includes(k)||DIR.includes(k))){e.preventDefault();troca(1,ESQ.includes(k)?-1:1)}
@@ -537,7 +519,7 @@ const pos=e=>{const r=tela.getBoundingClientRect();return[(e.clientX-r.left)/r.w
 const acha=(x,y)=>botoes.find(b=>x>=b.x&&x<b.x+b.w&&y>=b.y&&y<b.y+b.h);
 let descida='';
 addEventListener('pointerdown',e=>{const[x,y]=pos(e),b=acha(x,y);if(est==='jogo'&&!pausado){descida='';if(b)b.f();else if(!demo)pisa(x<135?0:1,e.timeStamp);return}
-  descida=est+pausado;if(b)sel=b.i;else if(est==='calibra')toqueCal(e.timeStamp)});
+  descida=est+pausado;if(b)sel=b.i});
 addEventListener('click',e=>{if((est==='jogo'&&!pausado)||descida!==est+pausado)return;const[x,y]=pos(e),b=acha(x,y);if(b){if(est==='fim'&&t-tFim<.5)return;sel=b.i;aperta(b.i,x)}});
 addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',e=>{e.preventDefault();adiciona([...e.dataTransfer.files])});
 addEventListener('pointermove',e=>{if(est==='jogo'&&!pausado)return;const b=acha(...pos(e));if(b&&b.i>=0)sel=b.i;tela.style.cursor=b?'pointer':'default'});
@@ -545,10 +527,10 @@ addEventListener('contextmenu',e=>e.preventDefault());
 // controle de videogame ou tapete de danca USB (aparece como controle)
 let antes=[false,false,false];
 function controle(){if(!document.hasFocus())return;const l=navigator.getGamepads?[...navigator.getGamepads()].filter(Boolean):[];if(!l.length)return;const a=[false,false,false];for(const p of l){const b=i=>p.buttons[i]&&p.buttons[i].pressed;a[0]=a[0]||b(14)||b(2)||b(4)||p.axes[0]<-.6;a[1]=a[1]||b(15)||b(1)||b(5)||p.axes[0]>.6;a[2]=a[2]||b(9)||(b(0)&&(est!=='jogo'||pausado))}
-  a.forEach((v,i)=>{if(!v||antes[i])return;if(i===2)est==='jogo'&&!pausado?pausar():aperta(sel);else if(est==='jogo'&&!pausado){if(!demo)pisa(i,performance.now())}else if(est==='calibra')cal&&!cal.fim?toqueCal(performance.now()):troca(4,i?1:-1);else if(est==='menu')troca(1,i?1:-1);else{const n=botoes.length;sel=(sel+(i?1:n-1))%n}});antes=a}
-addEventListener('resize',tamanho);const saiu=()=>{pausar();if(cal&&!cal.fim)paraCal()};addEventListener('blur',saiu);document.addEventListener('visibilitychange',()=>{if(document.hidden)saiu()});
+  a.forEach((v,i)=>{if(!v||antes[i])return;if(i===2)est==='jogo'&&!pausado?pausar():aperta(sel);else if(est==='jogo'&&!pausado){if(!demo)pisa(i,performance.now())}else if(est==='menu')troca(1,i?1:-1);else{const n=botoes.length;sel=(sel+(i?1:n-1))%n}});antes=a}
+addEventListener('resize',tamanho);addEventListener('blur',pausar);document.addEventListener('visibilitychange',()=>{if(document.hidden)pausar()});
 // botao voltar do Android: diz se o jogo tratou
-function voltarApp(){if(analisando)return true;if(est==='jogo'){pausado?menu():pausar();return true}if(est==='fim'||est==='musicas'||est==='calibra'){menu();return true}return false}
+function voltarApp(){if(analisando)return true;if(est==='jogo'){pausado?menu():pausar();return true}if(est==='fim'||est==='musicas'){menu();return true}return false}
 const fazVirada=compor();tamanho();requestAnimationFrame(quadro);
 </script>
 </body>
