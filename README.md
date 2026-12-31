@@ -4,7 +4,7 @@ A pixel-art rhythm game played with two feet: pink blocks for the left foot, cya
 
 - **Play in a browser:** open `Pisa no Ritmo.html`. One file, no install.
 - **Play on Android:** install `PisaNoRitmo.apk` from the latest release (Android 7 or newer).
-- **Your own songs:** add audio files from the device. The game finds the beat and builds the steps for four difficulty levels. Songs stay on the device; the Android app has no internet permission.
+- **Your own songs:** add audio files from the device. The game finds the beat and places the steps on the sounds it hears (kick on the left foot, snare and claps on the right) for four difficulty levels. A tap test on the menu corrects audio delay, such as Bluetooth headphones. Songs stay on the device; the Android app has no internet permission.
 
 ## Building the APK
 

@@ -270,7 +270,7 @@ function tocaDe(pos){const s=ac.createBufferSource(),v=ac.createGain(),n=ac.curr
   s.start(n+Math.max(0,-off),Math.max(0,off));inicio=n-pos;s.extra=extra;fonte=s;dif=null}
 function paraSom(){if(fonte){for(const s of[fonte,...fonte.extra]){try{s.stop()}catch(e){}s.disconnect()}fonte=null}}
 // posicao da musica ouvida agora, sem os degraus do relogio de audio
-function agora(ms=performance.now()){const cru=ac.currentTime-(ac.outputLatency||0)-inicio-performance.now()/1000;if(dif===null||Math.abs(cru-dif)>.06)dif=cru;else dif+=(cru-dif)*.04;return ms/1000+dif}
+function agora(ms=performance.now()){const cru=ac.currentTime-(ac.outputLatency||0)-inicio-performance.now()/1000;if(dif===null||Math.abs(cru-dif)>.06)dif=cru;else dif+=(cru-dif)*.04;return ms/1000+dif-atraso/1000}
 async function comecar(auto){if(pedindo)return;pedindo=true;demo=auto;paraSom();audio();ac.resume().catch(()=>{});
   if(!pronta())est='carregando';
   try{await prepara()}catch(e){pedindo=false;est='musicas';sel=0;recado='NÃO CONSEGUI ABRIR';return}
@@ -279,20 +279,20 @@ async function comecar(auto){if(pedindo)return;pedindo=true;demo=auto;paraSom();
 function acorda(){try{navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{})}catch(e){}}
 function pausar(){if(est!=='jogo'||pausado)return;pausado=true;sel=0;paraSom()}
 function voltar(){if(!pausado)return;audio();ac.resume().then(()=>{if(!pausado)return;pausado=false;t=Math.max(-ENTRADA*B,t-1.2);tocaDe(t)})}
-function menu(){paraSom();est='menu';pausado=false;sel=0}
+function menu(){paraCal();paraSom();est='menu';pausado=false;sel=0}
 function mudar(){mudo=!mudo;guarda.por('mudo',mudo);if(saida)saida.gain.value=mudo?0:1}
 
 const JAN=[.055,.105,.16];
 function pisa(l,ms){ // l: 0 esquerdo, 1 direito
-  if(est!=='jogo'||pausado)return;const real=ms===undefined?t:agora(ms),tt=ms===undefined?t:real-atraso/1000;
+  if(est!=='jogo'||pausado)return;const tt=ms===undefined?t:agora(ms);
   toque[l]=t;let n=null;for(let i=prox;i<notas.length;i++){const q=notas[i];if(q.t>tt+JAN[2])break;if(q.pes.includes(l)&&q.r[l]===null&&Math.abs(q.t-tt)<=JAN[2]){n=q;break}}
   if(!n){som('vazio');if(!demo&&t>0)combo=0;return}
   const d=Math.abs(n.t-tt),j=d<=JAN[0]?0:d<=JAN[1]?1:2;n.r[l]=j;cont[j]++;
   pontos+=[100,70,40][j]*Math.min(4,1+(combo/10|0));fx[l]={t,j};cara[l]={t,c:'bate'};aviso[l]={t,s:['PERFEITO','BOM',n.t>tt?'CEDO':'TARDE'][j],c:[OURO,'#8df08a','#ffb84a'][j]};som(j?'passo':'perfeito');
   if(n.pes.every(p=>n.r[p]!==null&&n.r[p]!==3)){n.ok=true;passos++;combo++;maior=Math.max(maior,combo)}}
 function logica(){
-  if(demo){const real=t;for(let i=prox;i<notas.length&&notas[i].t<=real;i++)for(const p of notas[i].pes)if(notas[i].r[p]===null){t=notas[i].t+atraso/1000;pisa(p)}t=real}
-  while(prox<notas.length&&notas[prox].t<t-atraso/1000-JAN[2]){const n=notas[prox++];if(n.ok)continue;n.perdeu=true;combo=0;for(const p of n.pes)if(n.r[p]===null){n.r[p]=3;cont[3]++;aviso[p]={t,s:'ERROU',c:'#ff6a7a'};cara[p]={t,c:'erro'}}som('erro')}
+  if(demo){const real=t;for(let i=prox;i<notas.length&&notas[i].t<=real;i++)for(const p of notas[i].pes)if(notas[i].r[p]===null){t=notas[i].t;pisa(p)}t=real}
+  while(prox<notas.length&&notas[prox].t<t-JAN[2]){const n=notas[prox++];if(n.ok)continue;n.perdeu=true;combo=0;for(const p of n.pes)if(n.r[p]===null){n.r[p]=3;cont[3]++;aviso[p]={t,s:'ERROU',c:'#ff6a7a'};cara[p]={t,c:'erro'}}som('erro')}
   if(t>tempoDe(FIM)+1.6*B&&est==='jogo'){est='fim';sel=0;tFim=t;if(!demo){const r=melhor();if(!r||pontos>r.pontos){recorde=true;guarda.por(chaveRec(),{pontos,passos,total:notas.length})}}}}
 
 
@@ -311,17 +311,17 @@ const respira=()=>new Promise(r=>setTimeout(r));
 const decodifica=async ab=>new OfflineAudioContext(1,1,44100).decodeAudioData(ab);
 async function analisa(buf,passo=()=>{}){ // acha a batida: energia que surge em cada instante -> tempo -> batidas uma a uma
   const sr=22050,N=1024,S=256,fr=sr/S,o=new OfflineAudioContext(1,Math.ceil(buf.duration*sr),sr),b=o.createBufferSource();b.buffer=buf;b.connect(o.destination);b.start();const x=(await o.startRendering()).getChannelData(0);
-  const Q=Math.max(1,Math.floor((x.length-N)/S)),flu=new Float32Array(Q),gra=new Float32Array(Q),eng=new Float32Array(Q),jan=new Float32Array(N),re=new Float32Array(N),im=new Float32Array(N),ant=new Float32Array(N/2),rev=new Uint16Array(N),co=new Float32Array(N/2),se=new Float32Array(N/2);
+  const Q=Math.max(1,Math.floor((x.length-N)/S)),flu=new Float32Array(Q),gra=new Float32Array(Q),mei=new Float32Array(Q),agu=new Float32Array(Q),eng=new Float32Array(Q),jan=new Float32Array(N),re=new Float32Array(N),im=new Float32Array(N),ant=new Float32Array(N/2),rev=new Uint16Array(N),co=new Float32Array(N/2),se=new Float32Array(N/2);
   for(let i=0;i<N;i++){jan[i]=.5-.5*Math.cos(2*Math.PI*i/N);let r=0;for(let k=0;k<10;k++)r|=(i>>k&1)<<(9-k);rev[i]=r}for(let i=0;i<N/2;i++){co[i]=Math.cos(2*Math.PI*i/N);se[i]=-Math.sin(2*Math.PI*i/N)}
   let ult=performance.now();
   for(let f=0;f<Q;f++){let e=0;for(let i=0;i<N;i++){const v=x[f*S+i];e+=v*v;re[rev[i]]=v*jan[i];im[rev[i]]=0}eng[f]=Math.sqrt(e/N);
     for(let L=2;L<=N;L<<=1){const h=L>>1,p=N/L;for(let i=0;i<N;i+=L)for(let k=0;k<h;k++){const c=co[k*p],q=se[k*p],a=i+k,z=a+h,u=re[z]*c-im[z]*q,w=re[z]*q+im[z]*c;re[z]=re[a]-u;im[z]=im[a]-w;re[a]+=u;im[a]+=w}}
-    let s=0,g=0;for(let k=1;k<N/2;k++){const m=Math.log1p(20*Math.hypot(re[k],im[k])),q=m-ant[k];ant[k]=m;if(q>0){s+=q;if(k<8)g+=q}}flu[f]=f?s:0;gra[f]=f?g:0;
+    let s=0,g=0,me=0,ag=0;for(let k=1;k<N/2;k++){const m=Math.log1p(20*Math.hypot(re[k],im[k])),q=m-ant[k];ant[k]=m;if(q>0){s+=q;if(k<8)g+=q;else if(k>11&&k<120)me+=q;else if(k>=120)ag+=q}}flu[f]=f?s:0;mei[f]=f?me:0;agu[f]=f?ag:0;gra[f]=f?g:0;
     if(performance.now()-ult>30){passo(f/Q*.9);await respira();ult=performance.now()}}
   // tira a media local e normaliza
   const media=(a,r)=>{const c=new Float64Array(Q+1);for(let i=0;i<Q;i++)c[i+1]=c[i]+a[i];return i=>{const p=Math.max(0,i-r),q=Math.min(Q,i+r+1);return(c[q]-c[p])/(q-p)}};
   const nor=a=>{const m=media(a,fr*.5|0),o=new Float32Array(Q);for(let i=0;i<Q;i++)o[i]=Math.max(0,a[i]-m(i));let v=0;for(const q of o)v+=q*q;v=Math.sqrt(v/Q)||1;for(let i=0;i<Q;i++)o[i]/=v;return o};
-  const on=nor(flu),gr=nor(gra),mix=new Float32Array(Q);for(let i=0;i<Q;i++)mix[i]=on[i]+gr[i]*.6;
+  const on=nor(flu),gr=nor(gra),mi=nor(mei),au=nor(agu),mix=new Float32Array(Q);for(let i=0;i<Q;i++)mix[i]=on[i]+gr[i]*.6;
   const sua=new Float32Array(Q);for(let i=0;i<Q;i++)sua[i]=(mix[i]*2+(mix[i-1]||0)+(mix[i+1]||0))/4;
   // andamento: a batida certa se repete em 1, 2, 3 e 4 tempos; a errada falha em algum deles
   const L=Math.ceil(60/70*fr*4)+3,tab=a=>{const o=new Float32Array(L+2);for(let l=0;l<L+2;l++){let s=0;for(let i=0;i+l<Q;i++)s+=a[i]*a[i+l];o[l]=s/Math.max(1,Q-l)}const m=o.reduce((x,y)=>x+y)/o.length;return o.map(v=>(v-m)/(o[0]-m))};
@@ -339,31 +339,44 @@ async function analisa(buf,passo=()=>{}){ // acha a batida: energia que surge em
   for(let i=1;i<A.length;i++)if(A[i]<=A[i-1])A[i]=A[i-1]+P*.5;
   const DESV=(N/2)/sr+AJ,seg=A.map(v=>v/fr+DESV);
   const perto=(a,p)=>{const c=Math.round(p);let m=0;for(let i=c-3;i<=c+3;i++)if(a[i]>m)m=a[i];return m};
-  const forca=[];for(let i=0;i<A.length;i++){const d=(A[i+1]||A[i]+P)-A[i];for(let q=0;q<4;q++)forca.push(+perto(mix,A[i]+d*q/4).toFixed(2))}
+  // para cada quarto de batida: que som nasce ali, quao forte, e o instante exato dele
+  const forca=[],pg=[],pa=[],des=[],tot=new Float32Array(Q);for(let i=0;i<Q;i++)tot[i]=gr[i]*.8+mi[i]*.7+au[i]*.5;
+  for(let i=0;i<A.length;i++){const d=(A[i+1]||A[i]+P)-A[i];for(let q=0;q<4;q++){const c=A[i]+d*q/4,R=Math.min(4,d/8);let m=0,o=0;for(let j=Math.ceil(c-R);j<=c+R;j++)if(tot[j]>m){m=tot[j];o=j}
+      let x=0;if(m>.8&&o>0&&o<Q-1){const l=tot[o-1],r=tot[o+1],z=l-2*m+r;x=lim(o+(z<0?.5*(l-r)/z:0)-c,-R,R)}
+      forca.push(+m.toFixed(2));pg.push(+perto(gr,c).toFixed(2));pa.push(+perto(au,c).toFixed(2));des.push(+(x/fr).toFixed(4))}}
   let fase=0,mf=-1;for(let k=0;k<4;k++){let v=0,n=0;for(let i=k;i<A.length;i+=4){v+=perto(gr,A[i]);n++}if(v/n>mf){mf=v/n;fase=k}}
   const comp=[];for(let i=fase;i+4<A.length;i+=4){let v=0,n=0;for(let j=Math.round(A[i]);j<A[i+4]&&j<Q;j++){v+=eng[j];n++}comp.push(+(v/Math.max(1,n)).toFixed(4))}
   let pico=0,q2=0;for(let i=0;i<x.length;i+=4){pico=Math.max(pico,Math.abs(x[i]));q2+=x[i]*x[i]}
-  passo(1);return{v:1,bpm:+bpm.toFixed(1),bat:seg.map(v=>+v.toFixed(4)),fase,comp,forca,rms:Math.sqrt(q2/(x.length/4)),pico,dur:buf.duration}}
+  passo(1);return{v:2,pg,pa,des,bpm:+bpm.toFixed(1),bat:seg.map(v=>+v.toFixed(4)),fase,comp,forca,rms:Math.sqrt(q2/(x.length/4)),pico,dur:buf.duration}}
 const AJ=0;
 function recorta(id,an,buf){ // escolhe o trecho: a virada do ano cai onde a musica mais cresce
   const E=an.comp,mx=Math.max(...E),nB=E.length,med=(a,b)=>{let s=0,n=0;for(let i=Math.max(0,a);i<Math.min(nB,b);i++){s+=E[i];n++}return n?s/n/mx:0},per=60/an.bpm;
   let ini=0,fim=nB;while(ini<nB-14&&E[ini]<mx*.12)ini++;while(fim>ini+14&&E[fim-1]<mx*.12)fim--;
   const tot=fim-ini;let cd=inteira?Math.floor(tot/7):Math.min(Math.floor(tot/7),Math.max(2,Math.round(60/(per*4)/7)));if(cd<2)throw new Error('curta');
   let st=ini;if(!inteira){let m=-9;for(let s=ini;s+cd*7<=fim;s++){const mn=s+cd*5,v=med(mn,mn+Math.min(8,cd*2))-.85*med(mn-4,mn)+.5*med(s,s+cd*7);if(v>m+1e-6){m=v;st=s}}}
-  const f={id,inteira,bat:an.bat,b0:an.fase+st*4,comp:E.slice(st,st+cd*7).map(v=>v/mx),forca:an.forca,ganho:lim(.2/an.rms,.25,Math.min(2,1.25/an.pico))};
+  const f={id,inteira,bat:an.bat,b0:an.fase+st*4,comp:E.slice(st,st+cd*7).map(v=>v/mx),forca:an.forca,pg:an.pg,pa:an.pa,des:an.des,ganho:lim(.2/an.rms,.25,Math.min(2,1.25/an.pico))};
   f.per=(an.bat[Math.min(an.bat.length-1,f.b0+cd*28)]-an.bat[f.b0])/(Math.min(an.bat.length-1,f.b0+cd*28)-f.b0);f.cd=cd*4;
   const c=buf.getChannelData(0),sr=buf.sampleRate,a=an.bat[f.b0]*sr|0,z=Math.min(c.length,a+f.per*cd*28*sr),n=62,ps=(z-a)/n,w=[];for(let i=0;i<n;i++){let q=0;for(let j=a+i*ps|0;j<a+(i+1)*ps;j+=32)q+=c[j]**2;w.push(Math.sqrt(q))}const mw=Math.max(...w);f.ondas=w.map(v=>Math.max(1,Math.round((v/mw)**1.8*12)));return f}
-function mapaDe(f,n){const ev=[],bars=f.cd/4*7,fo=(b)=>f.forca[Math.round((f.b0+b)*4)]||0;let todos=0;for(let b=0;b<bars*4;b+=.5)todos+=fo(b);todos=todos/(bars*8)||1;
-  for(let k=0;k<bars;k++){const e=f.comp[k],vaz=e<.1?0:e<.3?-1:e>.75?1:0,q=e<.1?0:[2,4,6,7][n]+(n===0?(vaz>0?1:0):vaz),c=[];
-    for(let j=0;j<8;j++){if(n===0&&j%2)continue;c.push([k*4+j/2,fo(k*4+j/2)/todos+(j===0?1.3:j===4?.8:j%2?0:.55)])}
-    c.sort((a,b)=>b[1]-a[1]);const es=c.slice(0,q).map(v=>v[0]);
-    if(n===3&&e>.4)for(let j=0;j<4;j++)for(const u of[.25,.75])if(fo(k*4+j+u)>todos*1.25&&es.includes(k*4+j+u-.25)&&(j+k)%2)es.push(k*4+j+u);
-    es.sort((a,b)=>a-b);for(const b of es)ev.push([b,b%4===0&&(k%4===0||fo(b)>todos*2.6&&k%2===0)?'B':'x'])}
-  let l=1;const o=ev.map(([b,c])=>({b,c:c==='B'?'B':'LR'[l^=1]}));o.push({b:f.cd*7,c:'B'});
-  return o.map(({b,c})=>({t:tempoDe(b),pes:c==='B'?[0,1]:[c==='L'?0:1],r:[null,null],ok:false,perdeu:false}))}
+function mapaDe(f,n){const bars=f.cd/4*7,ix=b=>Math.round((f.b0+b)*4),fo=b=>f.forca[ix(b)]||0,ev=[];
+  const meia=[];for(let b=0;b<bars*4;b+=.5)meia.push(fo(b));const ord=[...meia].sort((a,b)=>a-b),pct=u=>ord[lim(ord.length*u|0,0,ord.length-1)]||1,ref=pct(.75)||1;
+  // de quantos sons por compasso cada nivel participa e qual a forca minima para virar passo
+  const MAX=[2,5,7,8][n],MIN=[pct(.45),pct(.36),pct(.2),pct(.08)][n];
+  for(let k=0;k<bars;k++){const e=f.comp[k];if(e<.08)continue;const c=[];
+    for(let j=0;j<8;j++){if(n===0&&j%2)continue;const b=k*4+j/2,v=fo(b)/ref;c.push([b,v+(j===0?.5:j===4?.35:j%2?0:.2),v])}
+    c.sort((a,b)=>b[1]-a[1]);const cabe=lim(MAX+(n&&e<.35?-1:0),2,8);let es=c.slice(0,cabe).filter((v,i)=>i<(e>.25?2:1)||v[2]*ref>=MIN).map(v=>v[0]);
+    if(n>=2&&e>.4)for(let j=0;j<4;j++)for(const u of[.25,.75]){const b=k*4+j+u;if(fo(b)>ref*(n===3?.75:1.15)&&(n===3||!es.includes(b+.25)||!es.includes(b-.25)))es.push(b)}
+    es.sort((a,b)=>a-b);for(const b of es){const h=b=>tempoDe(b)+(f.des[ix(b)]||0),u=ev[ev.length-1];if(u!==undefined&&h(b)-h(u)<[.4,.2,.14,.11][n]){if(fo(b)>fo(u))ev[ev.length-1]=b;continue}ev.push(b)}}
+  // bumbo puxa o pe esquerdo; caixa, palma e prato puxam o direito; o resto alterna
+  const mg=ev.reduce((s,b)=>s+f.pg[ix(b)],0)/ev.length||1,ma=ev.reduce((s,b)=>s+f.pa[ix(b)],0)/ev.length||1,o=[];let ult=-9,pe=1,rep=0,ultB=-9;
+  for(const b of ev){const i=ix(b),t=tempoDe(b)+(f.des[i]||0),g=f.pg[i]/mg,a=f.pa[i]/ma,vao=t-ult;
+    if(b%2===0&&b-ultB>=4&&vao>.3&&g>1.1&&a>1.1&&fo(b)>=pct(.93)){o.push({t,pes:[0,1]});ultB=b;ult=t;rep=0;pe=1;continue}
+    let q=pe^1;const quer=g>a*1.35?0:a>g*1.35?1:-1;if(quer>=0&&quer===pe&&vao>[.6,.42,.36,.3][n]&&rep<2)q=quer;
+    rep=q===pe?rep+1:0;pe=q;ult=t;o.push({t,pes:[q]})}
+  o.push({t:tempoDe(f.cd*7),pes:[0,1]});return o.map(v=>({...v,r:[null,null],ok:false,perdeu:false}))}
 const pronta=()=>carregada===escolhida+inteira||(escolhida==='virada'&&virada);
 async function prepara(){const id=escolhida;if(id==='virada'){await fazVirada;faixaAt=null;B=60/124;CD=16;FIM=112;MEIANOITE=80;musica=virada.buf;ondas=virada.ondas;carregada=null;return}
-  if(carregada===id+inteira)return;const m=await banco.pega(id);if(!m)throw new Error('sumiu');const buf=faixaAt&&faixaAt.id===id?musica:await decodifica(m.arq.slice(0)),f=recorta(id,m.an,buf);
+  if(carregada===id+inteira)return;const m=await banco.pega(id);if(!m)throw new Error('sumiu');const buf=faixaAt&&faixaAt.id===id?musica:await decodifica(m.arq.slice(0));if(m.an.v!==2){m.an=await analisa(buf);await banco.poe(m)}
+  const f=recorta(id,m.an,buf);
   faixaAt=f;musica=buf;ondas=f.ondas;B=f.per;CD=f.cd;FIM=CD*7;MEIANOITE=CD*5;carregada=id+inteira}
 const entrada=document.createElement('input');entrada.type='file';entrada.accept='audio/*,.mp3,.m4a,.ogg,.opus,.wav,.flac,.aac';entrada.multiple=true;entrada.style.display='none';document.body.append(entrada);
 entrada.onchange=()=>{const a=[...entrada.files];entrada.value='';adiciona(a)};
@@ -385,7 +398,26 @@ function telaMusicas(c,tm){cenario(c,3,tm);c.fillStyle='rgba(12,6,28,.55)';c.fil
   if(escolhida!=='virada')botao(c,apagando?'TOQUE DE NOVO PARA APAGAR':'APAGAR ESTA MÚSICA',45,320,180,20,()=>{if(!apagando){apagando=true;return}apagando=false;const id=escolhida;lista=lista.filter(m=>m.id!==id);guarda.por('lista',lista);escolhe('virada');banco.tira(id);sel=0;recado='APAGADA'},i++,'#ff8a9a');
   botao(c,'VOLTAR',45,348,180,20,()=>{menu()},i++);
   if(recado)texto(c,recado,135,382,'#8df08a');
-  texto(c,'USE MÚSICAS DO SEU APARELHO',135,410,'#fff');texto(c,'COM BATIDA FORTE FICA MELHOR',135,424,'#c9baf0');texto(c,'A MÚSICA NÃO SAI DO APARELHO',135,438,'#c9baf0')}
+  texto(c,'O JOGO OUVE A MÚSICA E PÕE',135,408,'#fff');texto(c,'OS PASSOS EM CIMA DA BATIDA',135,421,'#fff');texto(c,'A MÚSICA NÃO SAI DO APARELHO',135,438,'#c9baf0')}
+
+/* ============ ACERTAR O TEMPO ============ */
+// toca um tique; a pessoa pisa junto; o atraso e a diferenca do meio (mediana)
+let cal=null;const TIQ=.6,NT=16;
+async function calibra(){audio();ac.resume().catch(()=>{});await Promise.race([ac.resume().catch(()=>{}),new Promise(r=>setTimeout(r,1500))]);const n=ac.currentTime+.5;inicio=n;dif=null;const ex=[];
+  for(let i=0;i<NT;i++){const o=ac.createOscillator(),a=ac.createGain(),q=n+i*TIQ;o.type='square';o.frequency.value=i%4?660:990;a.gain.setValueAtTime(.25,q);a.gain.exponentialRampToValueAtTime(.001,q+.09);o.connect(a);a.connect(saida);o.start(q);o.stop(q+.1);ex.push(o)}
+  cal={ex,d:[],velho:atraso,fim:false};recado=''}
+function paraCal(){if(cal&&!cal.fim)for(const o of cal.ex){try{o.stop()}catch(e){}}cal=null}
+function toqueCal(ms){if(!cal||cal.fim)return;const x=agora(ms)+atraso/1000,k=Math.round((x-.1)/TIQ);if(k<2||k>=NT)return;cal.d.push(x-k*TIQ);cal.pulo=performance.now();cal.pe=1-(cal.pe||0)}
+function fechaCal(){cal.fim=true;const v=[...cal.d].sort((a,b)=>a-b);if(v.length<6){recado='POUCOS TOQUES, TENTE DE NOVO';return}const m=v[v.length>>1],es=v.map(q=>Math.abs(q-m)).sort((a,b)=>a-b)[v.length>>1];if(es>.07){recado='TOQUES IRREGULARES, TENTE DE NOVO';return}
+  atraso=lim(Math.round(m*200)*5,-100,400);guarda.por('atraso',atraso);recado='PRONTO! TEMPO ACERTADO'}
+function telaCal(c,tm){cenario(c,2,tm);c.fillStyle='rgba(12,6,28,.5)';c.fillRect(0,0,W,H);texto(c,'ACERTAR',135,28,'#fffbe0',3);texto(c,'O TEMPO DO SOM',135,58,'#fffbe0',1);
+  const vai=cal&&!cal.fim;if(vai&&agora()+atraso/1000>NT*TIQ+.4)fechaCal();
+  const q=vai?performance.now()-(cal.pulo||0):999;for(let l=0;l<2;l++){const b=q<130&&cal.pe===l;c.drawImage(PE[b?'bate':'normal'][l],l?148:58,(b?96:102))}
+  if(cal&&!cal.fim){texto(c,'PISE JUNTO COM O TIQUE',135,212,OURO);texto(c,'FECHE OS OLHOS E SIGA O SOM',135,228,'#fff');for(let i=0;i<12;i++){c.fillStyle=i<cal.d.length?'#ff5fa8':'#4a3a68';c.fillRect(57+i*13,250,10,10)}botao(c,'PARAR',45,300,180,20,()=>{paraCal();sel=0},0);return}
+  texto(c,'SE O SOM PARECE ATRASADO,',135,206,'#fff');texto(c,'PRINCIPALMENTE EM FONE BLUETOOTH,',135,219,'#fff');texto(c,'FAÇA O TESTE COM O FONE LIGADO',135,232,'#fff');
+  botao(c,cal?'TESTAR DE NOVO':'COMEÇAR O TESTE',45,256,180,22,calibra,0);
+  botao(c,`<  AJUSTE ${atraso>0?'+':''}${atraso} MS  >`,45,286,180,20,x=>troca(4,x===undefined?1:x<135?-1:1),1,'#d0b0ff');botao(c,'VOLTAR',45,314,180,20,()=>{paraCal();menu()},2);
+  if(recado)texto(c,recado,135,350,/PRONTO/.test(recado)?'#8df08a':'#ffb84a')}
 
 /* ============ DESENHO DO JOGO ============ */
 function trap(c,x1,x2,y1,x3,x4,y2,cor){c.fillStyle=cor;y1=Math.round(y1);y2=Math.round(y2);const n=Math.max(1,y2-y1);for(let j=0;j<n;j++){const u=n>1?j/(n-1):0,a=Math.round(x1+(x3-x1)*u),b=Math.round(x2+(x4-x2)*u);c.fillRect(a,y1+j,Math.max(1,b-a),1)}}
@@ -477,34 +509,35 @@ function telaMenu(c,tm){const k=Math.floor(tm/6)%7;cenario(c,k,tm);c.fillStyle='
   botao(c,`<  ${NIVEIS[nivel]}  >`,45,300,180,19,x=>troca(1,x===undefined?1:x<135?-1:1),1,CORN[nivel]);
   botao(c,`MÚSICA: ${nomeAt().slice(0,18)}`,45,323,180,19,()=>{if(!pedindo){est='musicas';sel=0;recado=''}},2,'#8df08a');
   botao(c,'SÓ ASSISTIR E BATER O PÉ',45,346,180,19,()=>comecar(true),3,'#8fe0ff');
-  botao(c,`<  AJUSTE DO SOM ${atraso>0?'+':''}${atraso} MS  >`,45,369,180,19,x=>troca(4,x===undefined?1:x<135?-1:1),4,'#d0b0ff');
+  botao(c,'ACERTAR O TEMPO DO SOM',45,369,180,19,()=>{if(!pedindo){est='calibra';sel=0;cal=null;recado=''}},4,'#d0b0ff');
   botao(c,`SOM ${mudo?'DESLIGADO':'LIGADO'}`,45,392,180,19,mudar,5,'#ffb0d8');
   if(r)texto(c,`RECORDE ${r.pontos}  (${r.passos}/${r.total})`,135,419,'#8df08a');
   if(matchMedia('(pointer:coarse)').matches)texto(c,'TOQUE NOS LADOS DA TELA',135,436,'#fff');else{texto(c,'A OU SETA = ESQUERDO',135,432,ROSA);texto(c,'D OU SETA = DIREITO',135,444,AZUL)}
   texto(c,'ESC PAUSA    M SOM',135,460,'#c9baf0')}
-function troca(i,d){if(i===1){nivel=(nivel+d+4)%4;guarda.por('nivel',nivel)}if(i===4){atraso=lim(atraso+d*10,-200,200);guarda.por('atraso',atraso)}}
+function troca(i,d){if(i===1){nivel=(nivel+d+4)%4;guarda.por('nivel',nivel)}if(i===4){atraso=lim(atraso+d*10,-100,400);guarda.por('atraso',atraso)}}
 function telaPausa(c){c.fillStyle='rgba(8,4,20,.62)';c.fillRect(0,0,W,H);caixa(c,40,170,190,136);texto(c,'PAUSADO',135,186,'#fffbe0',2);botao(c,'CONTINUAR',60,212,150,20,voltar,0);botao(c,'RECOMEÇAR',60,238,150,20,()=>comecar(demo),1);botao(c,'MENU',60,264,150,20,menu,2)}
 
 /* ============ LACO E CONTROLES ============ */
-function desenha(){botoes=[];if(est==='menu'||est==='carregando')telaMenu(g,performance.now()/1000);else if(est==='musicas')telaMusicas(g,performance.now()/1000);else{partida(g);if(est==='fim')telaFim(g);if(pausado){botoes=[];telaPausa(g)}}
+function desenha(){botoes=[];if(est==='menu'||est==='carregando')telaMenu(g,performance.now()/1000);else if(est==='musicas')telaMusicas(g,performance.now()/1000);else if(est==='calibra')telaCal(g,performance.now()/1000);else{partida(g);if(est==='fim')telaFim(g);if(pausado){botoes=[];telaPausa(g)}}
   tx.imageSmoothingEnabled=false;tx.drawImage(base,0,0,tela.width,tela.height)}
 function tamanho(){const e=Math.min(innerWidth/W,innerHeight/H),n=lim(Math.ceil(e*(devicePixelRatio||1)),1,5);tela.width=W*n;tela.height=H*n;tela.style.width=W*e+'px';tela.style.height=H*e+'px';desenha()}
 function quadro(){requestAnimationFrame(quadro);if(est==='jogo'&&!pausado&&fonte){const n=agora();t=n>t||t-n>.1?n:t;logica()}else if(est==='fim')t=fonte?Math.max(t,agora()):t;controle();desenha()}
 function aperta(i,x){const b=botoes.find(q=>q.i===i);if(b){som('menu');b.f(x)}}
 const ESQ=['KeyA','ArrowLeft','KeyF'],DIR=['KeyD','ArrowRight','KeyJ'];
-addEventListener('keydown',e=>{if(e.repeat&&est==='jogo')return;const k=e.code;if(k==='KeyM'&&!e.repeat){mudar();return}
+addEventListener('keydown',e=>{if(e.repeat&&est==='jogo')return;const k=e.code;if(est==='calibra'&&cal&&!cal.fim&&k!=='Escape'){e.preventDefault();if(!e.repeat)toqueCal(e.timeStamp);return}
+  if(est==='calibra'&&(ESQ.includes(k)||DIR.includes(k))){e.preventDefault();troca(4,ESQ.includes(k)?-1:1);return}if(k==='KeyM'&&!e.repeat){mudar();return}
   if(est==='jogo'&&!pausado){if(ESQ.includes(k)||DIR.includes(k)){e.preventDefault();if(!demo)pisa(ESQ.includes(k)?0:1,e.timeStamp)}else if(k==='Escape'||k==='KeyP'){e.preventDefault();pausar()}return}
   if(pausado&&(k==='Escape'||k==='KeyP')){voltar();return}
-  if((est==='fim'||est==='musicas'&&!analisando)&&k==='Escape'){menu();return}
+  if((est==='fim'||est==='calibra'||est==='musicas'&&!analisando)&&k==='Escape'){menu();return}
   const n=botoes.filter(b=>b.i>=0).length;if(!n)return;
   if(k==='ArrowUp'||k==='KeyW'){e.preventDefault();sel=(sel+n-1)%n}else if(k==='ArrowDown'||k==='KeyS'){e.preventDefault();sel=(sel+1)%n}
-  else if(est==='menu'&&(ESQ.includes(k)||DIR.includes(k))){e.preventDefault();troca(sel===4?4:1,ESQ.includes(k)?-1:1)}
+  else if(est==='menu'&&(ESQ.includes(k)||DIR.includes(k))){e.preventDefault();troca(1,ESQ.includes(k)?-1:1)}
   else if((k==='Enter'||k==='Space'||k==='NumpadEnter')&&!e.repeat){e.preventDefault();if(est==='fim'&&t-tFim<.5)return;aperta(sel)}});
 const pos=e=>{const r=tela.getBoundingClientRect();return[(e.clientX-r.left)/r.width*W,(e.clientY-r.top)/r.height*H]};
 const acha=(x,y)=>botoes.find(b=>x>=b.x&&x<b.x+b.w&&y>=b.y&&y<b.y+b.h);
 let descida='';
 addEventListener('pointerdown',e=>{const[x,y]=pos(e),b=acha(x,y);if(est==='jogo'&&!pausado){descida='';if(b)b.f();else if(!demo)pisa(x<135?0:1,e.timeStamp);return}
-  descida=est+pausado;if(b)sel=b.i});
+  descida=est+pausado;if(b)sel=b.i;else if(est==='calibra')toqueCal(e.timeStamp)});
 addEventListener('click',e=>{if((est==='jogo'&&!pausado)||descida!==est+pausado)return;const[x,y]=pos(e),b=acha(x,y);if(b){if(est==='fim'&&t-tFim<.5)return;sel=b.i;aperta(b.i,x)}});
 addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',e=>{e.preventDefault();adiciona([...e.dataTransfer.files])});
 addEventListener('pointermove',e=>{if(est==='jogo'&&!pausado)return;const b=acha(...pos(e));if(b&&b.i>=0)sel=b.i;tela.style.cursor=b?'pointer':'default'});
@@ -512,10 +545,10 @@ addEventListener('contextmenu',e=>e.preventDefault());
 // controle de videogame ou tapete de danca USB (aparece como controle)
 let antes=[false,false,false];
 function controle(){if(!document.hasFocus())return;const l=navigator.getGamepads?[...navigator.getGamepads()].filter(Boolean):[];if(!l.length)return;const a=[false,false,false];for(const p of l){const b=i=>p.buttons[i]&&p.buttons[i].pressed;a[0]=a[0]||b(14)||b(2)||b(4)||p.axes[0]<-.6;a[1]=a[1]||b(15)||b(1)||b(5)||p.axes[0]>.6;a[2]=a[2]||b(9)||(b(0)&&(est!=='jogo'||pausado))}
-  a.forEach((v,i)=>{if(!v||antes[i])return;if(i===2)est==='jogo'&&!pausado?pausar():aperta(sel);else if(est==='jogo'&&!pausado){if(!demo)pisa(i,performance.now())}else if(est==='menu')troca(1,i?1:-1);else{const n=botoes.length;sel=(sel+(i?1:n-1))%n}});antes=a}
-addEventListener('resize',tamanho);addEventListener('blur',pausar);document.addEventListener('visibilitychange',()=>{if(document.hidden)pausar()});
+  a.forEach((v,i)=>{if(!v||antes[i])return;if(i===2)est==='jogo'&&!pausado?pausar():aperta(sel);else if(est==='jogo'&&!pausado){if(!demo)pisa(i,performance.now())}else if(est==='calibra')cal&&!cal.fim?toqueCal(performance.now()):troca(4,i?1:-1);else if(est==='menu')troca(1,i?1:-1);else{const n=botoes.length;sel=(sel+(i?1:n-1))%n}});antes=a}
+addEventListener('resize',tamanho);const saiu=()=>{pausar();if(cal&&!cal.fim)paraCal()};addEventListener('blur',saiu);document.addEventListener('visibilitychange',()=>{if(document.hidden)saiu()});
 // botao voltar do Android: diz se o jogo tratou
-function voltarApp(){if(analisando)return true;if(est==='jogo'){pausado?menu():pausar();return true}if(est==='fim'||est==='musicas'){menu();return true}return false}
+function voltarApp(){if(analisando)return true;if(est==='jogo'){pausado?menu():pausar();return true}if(est==='fim'||est==='musicas'||est==='calibra'){menu();return true}return false}
 const fazVirada=compor();tamanho();requestAnimationFrame(quadro);
 </script>
 </body>
